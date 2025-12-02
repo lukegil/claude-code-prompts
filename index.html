@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Code System Prompt Diff Visualizer</title>
+  <style>
+    :root {
+      --color-fg-default: #1f2328;
+      --color-fg-muted: #656d76;
+      --color-fg-subtle: #6e7781;
+      --color-canvas-default: #ffffff;
+      --color-canvas-subtle: #f6f8fa;
+      --color-border-default: #d0d7de;
+      --color-border-muted: #d8dee4;
+      --color-neutral-muted: rgba(175,184,193,0.2);
+      --color-accent-fg: #0969da;
+      --color-accent-emphasis: #0969da;
+      --color-success-fg: #1a7f37;
+      --color-success-subtle: #dafbe1;
+      --color-danger-fg: #cf222e;
+      --color-danger-subtle: #ffebe9;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
+      background-color: var(--color-canvas-subtle);
+      color: var(--color-fg-default);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    header {
+      background-color: var(--color-canvas-default);
+      border-bottom: 1px solid var(--color-border-default);
+      padding: 16px 24px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    header h1 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--color-fg-default);
+    }
+
+    header p {
+      font-size: 14px;
+      color: var(--color-fg-muted);
+      margin-top: 4px;
+    }
+
+    /* Version selector bar */
+    .selector-bar {
+      display: flex;
+      background-color: var(--color-canvas-subtle);
+      border-bottom: 1px solid var(--color-border-default);
+    }
+
+    .selector-pane {
+      flex: 1;
+      padding: 12px 16px;
+      border-right: 1px solid var(--color-border-default);
+    }
+
+    .selector-pane:last-child {
+      border-right: none;
+    }
+
+    .version-selector {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .version-selector label {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--color-fg-default);
+    }
+
+    .version-selector select {
+      appearance: none;
+      background-color: var(--color-canvas-subtle);
+      border: 1px solid var(--color-border-default);
+      border-radius: 6px;
+      color: var(--color-fg-default);
+      font-size: 14px;
+      font-weight: 500;
+      padding: 5px 32px 5px 12px;
+      cursor: pointer;
+      transition: background-color 0.12s ease-out, border-color 0.12s ease-out;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23656d76' d='M4.427 7.427l3.396 3.396a.25.25 0 00.354 0l3.396-3.396A.25.25 0 0011.396 7H4.604a.25.25 0 00-.177.427z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      background-size: 16px;
+    }
+
+    .version-selector select:hover {
+      background-color: var(--color-canvas-default);
+      border-color: var(--color-border-muted);
+    }
+
+    .version-selector select:focus {
+      outline: none;
+      border-color: var(--color-accent-emphasis);
+      box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.3);
+    }
+
+    .metadata {
+      font-size: 12px;
+      color: var(--color-fg-muted);
+    }
+
+    .metadata-item {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .metadata-label {
+      color: var(--color-fg-subtle);
+      flex-shrink: 0;
+    }
+
+    .metadata-value {
+      color: var(--color-fg-muted);
+      font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+      word-break: break-word;
+    }
+
+    /* Diff container */
+    .diff-container {
+      overflow: auto;
+      background-color: var(--color-canvas-default);
+    }
+
+    /* Section row - contains both left and right */
+    .section-row {
+      display: flex;
+      border-bottom: 1px solid var(--color-border-default);
+    }
+
+    .section-row:last-child {
+      border-bottom: none;
+    }
+
+    .section-cell {
+      flex: 1;
+      min-width: 0;
+      border-right: 1px solid var(--color-border-default);
+    }
+
+    .section-cell:last-child {
+      border-right: none;
+    }
+
+    /* Section headers */
+    .section-header-row {
+      display: flex;
+      background-color: var(--color-canvas-subtle);
+      border-bottom: 1px solid var(--color-border-default);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .section-header {
+      flex: 1;
+      padding: 8px 16px;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--color-fg-default);
+      border-right: 1px solid var(--color-border-default);
+    }
+
+    .section-header:last-child {
+      border-right: none;
+    }
+
+    /* Diff content */
+    .diff-content {
+      font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 20px;
+    }
+
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .diff-table td {
+      vertical-align: top;
+    }
+
+    .diff-line {
+      min-height: 20px;
+    }
+
+    .diff-line.added {
+      background-color: var(--color-success-subtle);
+    }
+
+    .diff-line.removed {
+      background-color: var(--color-danger-subtle);
+    }
+
+    .diff-line.unchanged {
+      background-color: var(--color-canvas-default);
+    }
+
+    .line-num {
+      width: 1%;
+      min-width: 40px;
+      padding: 0 8px;
+      text-align: right;
+      color: var(--color-fg-subtle);
+      font-size: 12px;
+      user-select: none;
+      border-right: 1px solid var(--color-border-default);
+    }
+
+    .line-num.added {
+      background-color: rgba(26, 127, 55, 0.15);
+    }
+
+    .line-num.removed {
+      background-color: rgba(207, 34, 46, 0.15);
+    }
+
+    .line-content {
+      padding: 0 16px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* Inline word highlighting */
+    .char-added {
+      background-color: rgba(26, 127, 55, 0.4);
+      border-radius: 2px;
+    }
+
+    .char-removed {
+      background-color: rgba(207, 34, 46, 0.4);
+      border-radius: 2px;
+    }
+
+    .section-missing {
+      color: var(--color-fg-muted);
+      font-style: italic;
+      padding: 16px;
+      text-align: center;
+      background-color: var(--color-neutral-muted);
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: var(--color-fg-muted);
+    }
+
+    .loading::after {
+      content: '';
+      width: 20px;
+      height: 20px;
+      margin-left: 10px;
+      border: 2px solid var(--color-border-default);
+      border-top-color: var(--color-accent-fg);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .error {
+      color: var(--color-danger-fg);
+      padding: 16px;
+      text-align: center;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .selector-bar {
+        flex-direction: column;
+      }
+
+      .selector-pane {
+        border-right: none;
+        border-bottom: 1px solid var(--color-border-default);
+      }
+
+      .selector-pane:last-child {
+        border-bottom: none;
+      }
+
+      .section-row {
+        flex-direction: column;
+      }
+
+      .section-cell {
+        border-right: none;
+        border-bottom: 1px solid var(--color-border-muted);
+      }
+
+      .section-cell:last-child {
+        border-bottom: none;
+      }
+
+      .section-header-row {
+        flex-direction: column;
+      }
+
+      .section-header {
+        border-right: none;
+        border-bottom: 1px solid var(--color-border-default);
+      }
+
+      .section-header:last-child {
+        border-bottom: none;
+      }
+    }
+
+    /* Scrollbar styling */
+    .diff-container::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .diff-container::-webkit-scrollbar-track {
+      background: var(--color-canvas-subtle);
+    }
+
+    .diff-container::-webkit-scrollbar-thumb {
+      background: var(--color-border-default);
+      border-radius: 4px;
+    }
+
+    .diff-container::-webkit-scrollbar-thumb:hover {
+      background: var(--color-fg-subtle);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Claude Code System Prompt Diff Visualizer</h1>
+    <p>Compare system prompts across different versions</p>
+  </header>
+
+  <div class="selector-bar">
+    <div class="selector-pane">
+      <div class="version-selector">
+        <label>Base</label>
+        <select id="select1"></select>
+      </div>
+      <div class="metadata" id="metadata1"></div>
+    </div>
+    <div class="selector-pane">
+      <div class="version-selector">
+        <label>Compare</label>
+        <select id="select2"></select>
+      </div>
+      <div class="metadata" id="metadata2"></div>
+    </div>
+  </div>
+
+  <div class="diff-container" id="diffContainer">
+    <div class="loading">Loading</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js"></script>
+  <script>
+    // State
+    let prompts = {};
+    let versions = [];
+    let priorityVersions = [];
+
+    // DOM Elements
+    const select1 = document.getElementById('select1');
+    const select2 = document.getElementById('select2');
+    const diffContainer = document.getElementById('diffContainer');
+    const metadata1 = document.getElementById('metadata1');
+    const metadata2 = document.getElementById('metadata2');
+
+    // Normalize whitespace for comparison
+    function normalizeWhitespace(text) {
+      return text
+        .split('\n')
+        .map(line => line.trimEnd())
+        .join('\n');
+    }
+
+    // Load manifest and prompts
+    async function loadData() {
+      try {
+        const manifestRes = await fetch('./prompts/manifest.json');
+        if (!manifestRes.ok) throw new Error('Failed to load manifest');
+        const manifest = await manifestRes.json();
+        versions = manifest.versions;
+        priorityVersions = manifest.priority || [];
+
+        const loadPromises = versions.map(async (v) => {
+          const res = await fetch(`./prompts/${v}.json`);
+          if (!res.ok) throw new Error(`Failed to load ${v}.json`);
+          return [v, await res.json()];
+        });
+
+        const results = await Promise.all(loadPromises);
+        results.forEach(([v, data]) => {
+          prompts[v] = data;
+        });
+
+        initializeUI();
+      } catch (error) {
+        console.error('Error loading data:', error);
+        diffContainer.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+      }
+    }
+
+    // Parse version string for sorting
+    function parseVersion(v) {
+      const parts = v.split('.').map(Number);
+      return parts[0] * 10000 + parts[1] * 100 + (parts[2] || 0);
+    }
+
+    // Get earliest version for each major version
+    function getDefaultVersions() {
+      const byMajor = {};
+      versions.forEach(v => {
+        const major = v.split('.')[0];
+        if (!byMajor[major] || parseVersion(v) < parseVersion(byMajor[major])) {
+          byMajor[major] = v;
+        }
+      });
+
+      const majors = Object.keys(byMajor).sort((a, b) => Number(a) - Number(b));
+      const defaults = majors.slice(0, 2).map(m => byMajor[m]);
+
+      while (defaults.length < 2 && defaults.length < versions.length) {
+        const next = versions.find(v => !defaults.includes(v));
+        if (next) defaults.push(next);
+      }
+
+      return defaults;
+    }
+
+    // Initialize UI
+    function initializeUI() {
+      const sortedVersions = [...versions].sort((a, b) => parseVersion(a) - parseVersion(b));
+      const sortedPriority = [...priorityVersions].sort((a, b) => parseVersion(a) - parseVersion(b));
+      const nonPriorityVersions = sortedVersions.filter(v => !priorityVersions.includes(v));
+
+      [select1, select2].forEach(select => {
+        let html = '';
+
+        // Priority versions first
+        if (sortedPriority.length > 0) {
+          html += '<optgroup label="Featured">';
+          html += sortedPriority.map(v =>
+            `<option value="${v}">${v}</option>`
+          ).join('');
+          html += '</optgroup>';
+
+          // All versions
+          html += '<optgroup label="All Versions">';
+          html += sortedVersions.map(v =>
+            `<option value="${v}">${v}</option>`
+          ).join('');
+          html += '</optgroup>';
+        } else {
+          html = sortedVersions.map(v =>
+            `<option value="${v}">${v}</option>`
+          ).join('');
+        }
+
+        select.innerHTML = html;
+      });
+
+      const defaults = getDefaultVersions();
+      select1.value = defaults[0] || sortedVersions[0];
+      select2.value = defaults[1] || sortedVersions[Math.min(1, sortedVersions.length - 1)];
+
+      select1.addEventListener('change', updateDiffs);
+      select2.addEventListener('change', updateDiffs);
+
+      updateDiffs();
+    }
+
+    // Render metadata
+    function renderMetadata(container, data) {
+      container.innerHTML = `
+        <div class="metadata-item">
+          <span class="metadata-label">Model:</span>
+          <span class="metadata-value">${data.model || 'N/A'}</span>
+        </div>
+        <div class="metadata-item">
+          <span class="metadata-label">Prompt:</span>
+          <span class="metadata-value">${escapeHtml(data.user_message) || 'N/A'}</span>
+        </div>
+      `;
+    }
+
+    function truncate(str, len) {
+      if (!str) return '';
+      return str.length > len ? str.substring(0, len) + '...' : str;
+    }
+
+    // Parse document into sections by # headings
+    function parseSections(text) {
+      const sections = [];
+      const lines = text.split('\n');
+      let currentSection = null;
+      let contentLines = [];
+
+      for (const line of lines) {
+        // Hack: ignore this line that appears in readme content
+        const isIgnoredLine = line.includes('This is the same prompt used by validate.');
+        const headingMatch = !isIgnoredLine && line.match(/^#\s+(.+)$/);
+
+        if (headingMatch) {
+          if (currentSection !== null) {
+            sections.push({
+              heading: currentSection,
+              content: contentLines.join('\n').trim()
+            });
+          } else if (contentLines.join('\n').trim().length > 0) {
+            // Save preamble content before first heading
+            sections.push({
+              heading: '(Introduction)',
+              content: contentLines.join('\n').trim()
+            });
+          }
+          currentSection = headingMatch[1].trim();
+          contentLines = [];
+        } else {
+          contentLines.push(line);
+        }
+      }
+
+      if (currentSection !== null) {
+        sections.push({
+          heading: currentSection,
+          content: contentLines.join('\n').trim()
+        });
+      } else if (contentLines.length > 0) {
+        sections.push({
+          heading: '(Introduction)',
+          content: contentLines.join('\n').trim()
+        });
+      }
+
+      return sections;
+    }
+
+    // Get ordered list of all unique section headings
+    function getUnifiedSectionOrder(sections1, sections2) {
+      const seen = new Set();
+      const order = [];
+
+      for (const s of sections1) {
+        if (!seen.has(s.heading)) {
+          seen.add(s.heading);
+          order.push(s.heading);
+        }
+      }
+
+      for (const s of sections2) {
+        if (!seen.has(s.heading)) {
+          seen.add(s.heading);
+          order.push(s.heading);
+        }
+      }
+
+      return order;
+    }
+
+    // Compute inline word diff
+    function computeInlineDiff(oldLine, newLine) {
+      return Diff.diffSentences(oldLine, newLine);
+    }
+
+    // Render a line with inline word highlighting
+    function renderLineWithInlineDiff(wordDiff, highlightType) {
+      let html = '';
+      wordDiff.forEach(part => {
+        const escaped = escapeHtml(part.value);
+        if (part.added && highlightType === 'added') {
+          html += `<span class="char-added">${escaped}</span>`;
+        } else if (part.removed && highlightType === 'removed') {
+          html += `<span class="char-removed">${escaped}</span>`;
+        } else if (!part.added && !part.removed) {
+          html += escaped;
+        }
+      });
+      return html;
+    }
+
+    // Compute and render diffs
+    function updateDiffs() {
+      const v1 = select1.value;
+      const v2 = select2.value;
+
+      const text1 = normalizeWhitespace(prompts[v1]?.system_message || '');
+      const text2 = normalizeWhitespace(prompts[v2]?.system_message || '');
+
+      renderMetadata(metadata1, prompts[v1] || {});
+      renderMetadata(metadata2, prompts[v2] || {});
+
+      const sections1 = parseSections(text1);
+      const sections2 = parseSections(text2);
+
+      const map1 = new Map(sections1.map(s => [s.heading, s.content]));
+      const map2 = new Map(sections2.map(s => [s.heading, s.content]));
+
+      const sectionOrder = getUnifiedSectionOrder(sections1, sections2);
+
+      let html = '';
+
+      for (const heading of sectionOrder) {
+        const content1 = map1.get(heading);
+        const content2 = map2.get(heading);
+
+        // Section header row
+        html += `<div class="section-header-row">
+          <div class="section-header">${escapeHtml(heading)}</div>
+          <div class="section-header">${escapeHtml(heading)}</div>
+        </div>`;
+
+        // Section content row
+        html += '<div class="section-row">';
+
+        if (content1 === undefined) {
+          html += `<div class="section-cell"><div class="section-missing">[section does not exist]</div></div>`;
+          html += `<div class="section-cell">${renderSectionContent(content2, 'added')}</div>`;
+        } else if (content2 === undefined) {
+          html += `<div class="section-cell">${renderSectionContent(content1, 'removed')}</div>`;
+          html += `<div class="section-cell"><div class="section-missing">[section does not exist]</div></div>`;
+        } else {
+          const { leftHtml, rightHtml } = diffSectionContent(content1, content2);
+          html += `<div class="section-cell">${leftHtml}</div>`;
+          html += `<div class="section-cell">${rightHtml}</div>`;
+        }
+
+        html += '</div>';
+      }
+
+      diffContainer.innerHTML = html || '<div class="section-missing">(empty)</div>';
+    }
+
+    // Render section content when other side is missing
+    function renderSectionContent(content, type) {
+      const lines = content.split('\n');
+      return renderLines(lines.map(line => ({ text: line, type })));
+    }
+
+    // Diff content between two sections
+    function diffSectionContent(content1, content2) {
+      const lineDiff = Diff.diffLines(content1, content2, { ignoreWhitespace: true });
+
+      const leftLines = [];
+      const rightLines = [];
+
+      lineDiff.forEach(part => {
+        const lines = part.value.split('\n');
+        if (lines[lines.length - 1] === '') lines.pop();
+
+        if (part.removed) {
+          lines.forEach(line => {
+            leftLines.push({ text: line, type: 'removed' });
+          });
+        } else if (part.added) {
+          lines.forEach(line => {
+            rightLines.push({ text: line, type: 'added' });
+          });
+        } else {
+          lines.forEach(line => {
+            leftLines.push({ text: line, type: 'unchanged' });
+            rightLines.push({ text: line, type: 'unchanged' });
+          });
+        }
+      });
+
+      // Pair up removed/added lines for inline diff
+      let leftIdx = 0;
+      let rightIdx = 0;
+
+      while (leftIdx < leftLines.length && rightIdx < rightLines.length) {
+        const left = leftLines[leftIdx];
+        const right = rightLines[rightIdx];
+
+        if (left.type === 'unchanged' && right.type === 'unchanged') {
+          leftIdx++;
+          rightIdx++;
+        } else if (left.type === 'removed' && right.type === 'added') {
+          const wordDiff = computeInlineDiff(left.text, right.text);
+          left.wordDiff = wordDiff;
+          right.wordDiff = wordDiff;
+          leftIdx++;
+          rightIdx++;
+        } else if (left.type === 'removed') {
+          leftIdx++;
+        } else if (right.type === 'added') {
+          rightIdx++;
+        } else {
+          leftIdx++;
+          rightIdx++;
+        }
+      }
+
+      return {
+        leftHtml: renderLines(leftLines),
+        rightHtml: renderLines(rightLines)
+      };
+    }
+
+    // Render lines as HTML table
+    function renderLines(lines) {
+      if (lines.length === 0) {
+        return '<div class="diff-content" style="padding: 8px 16px; color: var(--color-fg-muted);">(empty section)</div>';
+      }
+
+      let html = '<div class="diff-content"><table class="diff-table">';
+      let lineNum = 1;
+
+      lines.forEach(line => {
+        const lineClass = line.type;
+        let content;
+
+        if (line.wordDiff) {
+          content = renderLineWithInlineDiff(line.wordDiff, line.type === 'removed' ? 'removed' : 'added');
+        } else {
+          content = escapeHtml(line.text) || ' ';
+        }
+
+        html += `<tr class="diff-line ${lineClass}">`;
+        html += `<td class="line-num ${lineClass}">${lineNum}</td>`;
+        html += `<td class="line-content">${content}</td>`;
+        html += '</tr>';
+        lineNum++;
+      });
+
+      html += '</table></div>';
+      return html;
+    }
+
+    // Escape HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Start
+    loadData();
+  </script>
+</body>
+</html>
