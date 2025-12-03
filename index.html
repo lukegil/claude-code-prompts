@@ -355,6 +355,34 @@
     .diff-container::-webkit-scrollbar-thumb:hover {
       background: var(--color-fg-subtle);
     }
+
+    /* Floating Substack button */
+    .substack-button {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background-color: var(--color-canvas-default);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      z-index: 1000;
+    }
+
+    .substack-button:hover {
+      transform: scale(1.1);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .substack-button img {
+      width: 28px;
+      height: 28px;
+      object-fit: contain;
+    }
   </style>
 </head>
 <body>
@@ -769,5 +797,13 @@
     // Start
     loadData();
   </script>
+
+  <a href="https://klonkdotco.substack.com/p/a-history-of-claude-code-system-prompts"
+     target="_blank"
+     rel="noopener noreferrer"
+     class="substack-button"
+     title="Read the Substack post">
+    <img src="assets/Substack.png" alt="Substack">
+  </a>
 </body>
 </html>
